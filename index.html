@@ -66,6 +66,8 @@ svg{display:block}
 .avatar{width:48px;height:48px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:17px;position:relative}
 .avatar.sm{width:40px;height:40px;font-size:15px}
 .avatar .dot{position:absolute;right:1px;bottom:1px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+.push-banner{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px;color:var(--muted)}
+.push-banner b{color:var(--text);font-weight:600}
 .empty{padding:40px 24px;text-align:center;color:var(--muted)}
 .fab{position:absolute;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:16px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.25)}
 #listWrap{position:relative;flex:1;display:flex;flex-direction:column;min-height:0}
@@ -185,6 +187,7 @@ svg{display:block}
       <button class="icon-btn" id="btnProfile" title="Mon profil"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5z"/></svg></button>
     </div>
     <div class="search"><input id="q" placeholder="Rechercher" type="search"></div>
+    <button class="push-banner hidden" id="pushBanner">🔔 <span><b>Active les notifications</b><br>pour être prévenu même quand Bavard est fermée</span></button>
     <div id="listWrap">
       <ul id="convs"></ul>
       <button class="fab" id="btnNew" title="Nouvelle discussion"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M19.005 3.175H4.674C3.642 3.175 3 3.789 3 4.821V21.02l3.544-3.514h12.461c1.033 0 2.064-1.06 2.064-2.093V4.821c-.001-1.032-1.032-1.646-2.064-1.646zm-4.989 9.869H7.041V11.1h6.975v1.944zm3-4H7.041V7.1h9.975v1.944z"/></svg></button>
@@ -232,7 +235,8 @@ svg{display:block}
 // =====================================================================
 const CONFIG = {
   SUPABASE_URL: "https://odrwjduetibavxbrjloy.supabase.co",
-  SUPABASE_KEY: "sb_publishable_HKLP18-jSxC8ou7LNyzZzA_i7OInwaU"
+  SUPABASE_KEY: "sb_publishable_HKLP18-jSxC8ou7LNyzZzA_i7OInwaU",
+  VAPID_PUBLIC_KEY: "BLfoebHgqGwgrhtgbq3uOe3udTPauq6AsAfVT-qROuqU9l2qt87iKH5QBQdK909E-y9YSOJPFiamLY8Dm3NLLAU"
 };
 
 // ---------- Petits outils ----------
@@ -376,6 +380,12 @@ class SupabaseAPI extends Emitter {
     const { error } = await this.sb.from("phones").upsert({ user_id: this.me.id, phone });
     if (error) throw new Error(error.code === "23505" ? "Ce numéro est déjà utilisé par un autre compte." : error.message);
   }
+  async savePush(sub) {
+    const j = sub.toJSON();
+    const { error } = await this.sb.rpc("save_push", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    if (error) throw error;
+  }
+  async removePush(endpoint) { await this.sb.rpc("remove_push", { p_endpoint: endpoint }); }
   typing(conv) { this.typingCh?.send({ type: "broadcast", event: "typing", payload: { conversation_id: conv, user_id: this.me.id } }); }
   touch() { this.sb.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", this.me.id).then(() => {}); }
   subscribe() {
@@ -497,6 +507,8 @@ class DemoAPI extends Emitter {
   async signOut() { location.reload(); }
   typing() {}
   subscribe() {}
+  async savePush() {}
+  async removePush() {}
 }
 
 // =====================================================================
@@ -668,7 +680,7 @@ async function markRead() {
   const mine = c.members.find(m => m.id === me.id); if (mine) mine.last_read_at = new Date().toISOString();
   try { await api.markRead(c.id); } catch {}
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); refreshList(); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { markRead(); refreshList(); clearBadge(); } });
 
 // ---------- Saisie, envoi ----------
 const txt = $("#txt");
@@ -740,12 +752,65 @@ function stopRec(send) {
 }
 $("#btnRecCancel").onclick = () => stopRec(false);
 
+// ---------- Son de notification ----------
+let audioCtx = null;
+function unlockAudio() {
+  try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch {}
+}
+addEventListener("pointerdown", unlockAudio, { passive: true });
+addEventListener("keydown", unlockAudio);
+function ding() {
+  if (!audioCtx || audioCtx.state !== "running") return;
+  const t = audioCtx.currentTime;
+  [[880, 0], [1320, 0.12]].forEach(([f, d]) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.25, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
+    o.connect(g).connect(audioCtx.destination); o.start(t + d); o.stop(t + d + 0.4);
+  });
+  navigator.vibrate?.(60);
+}
+
+// ---------- Notifications push (même appli fermée) ----------
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+function b64ToUint8(b64) {
+  const pad = "=".repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+async function subscribePush() {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(CONFIG.VAPID_PUBLIC_KEY) });
+  await api.savePush(sub);
+}
+async function enablePush() {
+  if (api.demo) return toast("Les notifications marchent dans la vraie version, pas en démo");
+  if (isIOS && !isStandalone) return toast("Sur iPhone : Partager → « Sur l'écran d'accueil », puis ouvre Bavard depuis son icône");
+  if (!pushSupported()) return toast("Ce navigateur ne gère pas les notifications");
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") return toast("Notifications refusées. Tu peux les autoriser dans Réglages → Notifications → Bavard");
+  try { await subscribePush(); toast("Notifications activées 🔔"); } catch (e) { toast("Erreur : " + e.message); }
+  renderPushBanner();
+}
+function renderPushBanner() {
+  const el = $("#pushBanner"); if (!el) return;
+  const show = !api.demo && pushSupported() && (!isIOS || isStandalone) && Notification.permission === "default";
+  el.classList.toggle("hidden", !show);
+}
+function clearBadge() {
+  navigator.clearAppBadge?.().catch?.(() => {});
+  navigator.serviceWorker?.getRegistration().then(r => r?.getNotifications().then(ns => ns.forEach(n => n.close()))).catch(() => {});
+}
+
 // ---------- Événements temps réel ----------
 function onMessage(m) {
   const c = S.convs.find(x => x.id === m.conversation_id);
   if (!c) { refreshList(); return; }
   if (S.typing[m.conversation_id]) delete S.typing[m.conversation_id][m.sender_id];
   const sender = c.members.find(x => x.id === m.sender_id); if (sender) sender.last_read_at = m.created_at;
+  if (m.sender_id !== me.id) ding();
   if (S.current?.id === m.conversation_id) {
     if (!S.msgs.some(x => x.id === m.id) && !(m.sender_id === me.id && S.msgs.some(x => x.pending))) { S.msgs.push(m); renderMsgs(); }
     if (m.sender_id !== me.id) markRead();
@@ -884,11 +949,11 @@ $("#btnProfile").onclick = async () => {
     try { await api.updateProfile($("#pName").value.trim() || me.display_name); await api.setPhone($("#pPhone").value); closeSheet(); toast("Profil enregistré"); refreshList(); }
     catch (e) { toast(e.message); }
   };
-  $("#pNotif").onclick = async () => {
-    if (!("Notification" in window)) return toast("Sur iPhone : ajoute d'abord Bavard à l'écran d'accueil");
-    const r = await Notification.requestPermission(); toast(r === "granted" ? "Notifications activées (quand l'appli est ouverte en arrière-plan)" : "Notifications refusées");
+  $("#pNotif").onclick = enablePush;
+  $("#pOut").onclick = async () => {
+    try { const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription(); if (sub) { await api.removePush(sub.endpoint); await sub.unsubscribe(); } } catch {}
+    await api.signOut(); location.reload();
   };
-  $("#pOut").onclick = async () => { await api.signOut(); location.reload(); };
 };
 
 // ---------- Connexion ----------
@@ -930,8 +995,14 @@ async function start() {
   api.on("presence", () => { renderList(); renderHeader(); }); api.on("convs", refreshList);
   api.subscribe();
   updateSendBtn();
+  $("#pushBanner").onclick = enablePush;
+  renderPushBanner(); clearBadge();
+  if (!api.demo && pushSupported() && Notification.permission === "granted") subscribePush().catch(() => {});
+  navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.open) openConv(e.data.open); });
   await refreshList();
-  if (location.hash === "#c") history.replaceState(null, "", location.pathname + location.search);
+  const conv = new URLSearchParams(location.search).get("conv");
+  history.replaceState(null, "", location.pathname);
+  if (conv && S.convs.some(c => c.id === conv)) openConv(conv);
 }
 (async () => {
   if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY) {
