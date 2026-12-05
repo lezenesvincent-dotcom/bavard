@@ -88,6 +88,8 @@ svg{display:block}
 .m.first{margin-top:8px}
 .bub{max-width:min(78%,520px);background:var(--in);border-radius:8px;padding:6px 8px 6px 9px;box-shadow:var(--shadow);position:relative;word-wrap:break-word;overflow-wrap:anywhere}
 .m.out .bub{background:var(--out)}
+.m.out .bub::after{content:"";position:absolute;left:-7px;top:5px;bottom:5px;width:3px;border-radius:2px;background:var(--tick);opacity:.5;transition:background .4s,opacity .4s}
+.m.out .bub.st3::after{background:#25d366;opacity:1}
 .m.first.in .bub{border-top-left-radius:0}
 .m.first.out .bub{border-top-right-radius:0}
 .who{font-size:13px;font-weight:600;margin-bottom:2px}
@@ -620,7 +622,7 @@ function msgHTML(m, prev, c) {
   if (m.kind === "image") { media = true; inner = `${who}<img data-path="${esc(m.media_path)}" alt="Photo">${m.body ? `<div class="txt" style="padding:4px 6px">${esc(m.body)}</div>` : ""}${stamp}`; }
   else if (m.kind === "audio") inner = `${who}<div class="audio" data-path="${esc(m.media_path)}" data-dur="${m.duration || 0}"><button class="play">${ICON.play}</button><div class="track"><div class="fill"></div><div class="knob"></div><span class="dur">${fmtDur(m.duration)}</span></div></div>${stamp}`;
   else inner = `${who}<span class="txt">${esc(m.body)}</span>${stamp}`;
-  return `<div class="m ${mine ? "out" : "in"} ${first ? "first" : ""}" data-id="${m.id}"><div class="bub ${media ? "media" : ""}">${inner}</div></div>`;
+  return `<div class="m ${mine ? "out" : "in"} ${first ? "first" : ""}" data-id="${m.id}"><div class="bub ${media ? "media" : ""} ${mine ? "st" + readState(m, c) : ""}">${inner}</div></div>`;
 }
 function renderMsgs(toBottom) {
   const box = $("#msgs"), c = S.current; if (!c) return;
