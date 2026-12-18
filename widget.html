@@ -38,7 +38,7 @@ input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line)
 form button{font:inherit;padding:10px;border:0;border-radius:8px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
 #err{color:#d93025;min-height:1em}
 footer{display:flex;justify-content:space-between;padding:5px 8px;color:var(--muted);font-size:10px}
-@media (max-width:240px){.av{display:none}}
+@media (max-width:220px){body{font-size:11px}.av,.msg i,#logout{display:none}#list li{padding:3px 6px;gap:4px}.top time{font-size:9px}.msg{font-size:10.5px}header{padding:3px 6px}header b{font-size:11px}header img{width:13px;height:13px}header button{font-size:10px;padding:0 5px}form{padding:6px;gap:4px}input{font-size:12px;padding:5px 7px}form button{padding:6px}form p{font-size:10px}footer{padding:3px 6px}}
 footer a{color:var(--brand)}
 </style>
 </head>
@@ -66,12 +66,12 @@ footer a{color:var(--brand)}
 const CONFIG = {
   SUPABASE_URL: "https://odrwjduetibavxbrjloy.supabase.co",
   SUPABASE_KEY: "sb_publishable_HKLP18-jSxC8ou7LNyzZzA_i7OInwaU",
-  MAX: 12
+  MAX: 10
 };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Fenêtre taille widget à la 1re ouverture en appli
-try { if (!localStorage.getItem("bavardMiniTaille") && matchMedia("(display-mode: standalone)").matches) { resizeTo(300, 360); localStorage.setItem("bavardMiniTaille", "1"); } } catch {}
+try { if (!localStorage.getItem("bavardMiniTaille180") && matchMedia("(display-mode: standalone)").matches) { resizeTo(180, 180); localStorage.setItem("bavardMiniTaille180", "1"); } } catch {}
 const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
 
