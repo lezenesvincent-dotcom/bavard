@@ -13,31 +13,32 @@
 :root{--brand:#008069;--accent:#25d366;--bg:#fff;--panel:#f0f2f5;--text:#111b21;--muted:#667781;--line:#e9edef;--new:#e7fce3}
 @media (prefers-color-scheme:dark){:root{--brand:#00a884;--bg:#111b21;--panel:#202c33;--text:#e9edef;--muted:#8696a0;--line:#222d34;--new:#103529}}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--brand);color:#fff;position:sticky;top:0}
-header img{width:24px;height:24px;border-radius:6px}
-header b{flex:1;font-size:15px}
-header button{background:#ffffff26;border:0;color:#fff;border-radius:16px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--brand);color:#fff;position:sticky;top:0}
+header img{width:16px;height:16px;border-radius:4px}
+header b{flex:1;font-size:12px}
+header button{background:#ffffff26;border:0;color:#fff;border-radius:10px;padding:1px 7px;font:inherit;font-size:12px;cursor:pointer}
 header button.on{background:#fff;color:var(--brand)}
 .hidden{display:none!important}
 #list{list-style:none;margin:0;padding:0}
-#list li{display:flex;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .6s}
+#list li{display:flex;gap:7px;padding:5px 8px;align-items:center;border-bottom:1px solid var(--line);cursor:pointer;transition:background .6s}
 #list li:hover{background:var(--panel)}
 #list li.fresh{background:var(--new)}
-.av{flex:none;width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:600}
+.av{flex:none;width:24px;height:24px;font-size:11px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:600}
 .tx{flex:1}
 .top{display:flex;gap:6px;align-items:baseline}
 .top b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.top time{color:var(--muted);font-size:12px;flex:none}
-.msg{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top time{color:var(--muted);font-size:10px;flex:none}
+.msg{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .msg i{font-style:normal;color:var(--text)}
-#empty,#status{padding:24px 16px;text-align:center;color:var(--muted)}
-form{padding:20px 16px;display:grid;gap:10px}
+#empty,#status{padding:14px 10px;text-align:center;color:var(--muted)}
+form{padding:10px;display:grid;gap:6px}
 form p{margin:0;color:var(--muted)}
 input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
 form button{font:inherit;padding:10px;border:0;border-radius:8px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
 #err{color:#d93025;min-height:1em}
-footer{display:flex;justify-content:space-between;padding:8px 12px;color:var(--muted);font-size:12px}
+footer{display:flex;justify-content:space-between;padding:5px 8px;color:var(--muted);font-size:10px}
+@media (max-width:240px){.av{display:none}}
 footer a{color:var(--brand)}
 </style>
 </head>
@@ -45,7 +46,7 @@ footer a{color:var(--brand)}
 <header>
   <img src="icon-512.png" alt="">
   <b>Bavard</b>
-  <button id="btnSound" class="hidden" title="Activer le son et les alertes">🔕 Son coupé</button>
+  <button id="btnSound" class="hidden" title="Son coupé (cliquer pour activer)">🔕</button>
 </header>
 
 <form id="auth" class="hidden">
@@ -65,10 +66,12 @@ footer a{color:var(--brand)}
 const CONFIG = {
   SUPABASE_URL: "https://odrwjduetibavxbrjloy.supabase.co",
   SUPABASE_KEY: "sb_publishable_HKLP18-jSxC8ou7LNyzZzA_i7OInwaU",
-  MAX: 20
+  MAX: 12
 };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Fenêtre taille widget à la 1re ouverture en appli
+try { if (!localStorage.getItem("bavardMiniTaille") && matchMedia("(display-mode: standalone)").matches) { resizeTo(300, 360); localStorage.setItem("bavardMiniTaille", "1"); } } catch {}
 const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
 const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
 
@@ -92,7 +95,7 @@ function ding() {
 }
 function paintSound() {
   const b = $("#btnSound");
-  b.textContent = soundOn ? "🔔 Son activé" : "🔕 Son coupé";
+  b.textContent = soundOn ? "🔔" : "🔕"; b.title = soundOn ? "Son activé (cliquer pour couper)" : "Son coupé (cliquer pour activer)";
   b.classList.toggle("on", soundOn);
 }
 $("#btnSound").onclick = async () => {
