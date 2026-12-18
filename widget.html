@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#008069">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bavard Mini">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<title>Bavard Mini</title>
+<style>
+:root{--brand:#008069;--accent:#25d366;--bg:#fff;--panel:#f0f2f5;--text:#111b21;--muted:#667781;--line:#e9edef;--new:#e7fce3}
+@media (prefers-color-scheme:dark){:root{--brand:#00a884;--bg:#111b21;--panel:#202c33;--text:#e9edef;--muted:#8696a0;--line:#222d34;--new:#103529}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--brand);color:#fff;position:sticky;top:0}
+header img{width:24px;height:24px;border-radius:6px}
+header b{flex:1;font-size:15px}
+header button{background:#ffffff26;border:0;color:#fff;border-radius:16px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+header button.on{background:#fff;color:var(--brand)}
+.hidden{display:none!important}
+#list{list-style:none;margin:0;padding:0}
+#list li{display:flex;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .6s}
+#list li:hover{background:var(--panel)}
+#list li.fresh{background:var(--new)}
+.av{flex:none;width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:600}
+.tx{flex:1}
+.top{display:flex;gap:6px;align-items:baseline}
+.top b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top time{color:var(--muted);font-size:12px;flex:none}
+.msg{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg i{font-style:normal;color:var(--text)}
+#empty,#status{padding:24px 16px;text-align:center;color:var(--muted)}
+form{padding:20px 16px;display:grid;gap:10px}
+form p{margin:0;color:var(--muted)}
+input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+form button{font:inherit;padding:10px;border:0;border-radius:8px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
+#err{color:#d93025;min-height:1em}
+footer{display:flex;justify-content:space-between;padding:8px 12px;color:var(--muted);font-size:12px}
+footer a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-512.png" alt="">
+  <b>Bavard</b>
+  <button id="btnSound" class="hidden" title="Activer le son et les alertes">🔕 Son coupé</button>
+</header>
+
+<form id="auth" class="hidden">
+  <p>Connecte-toi avec ton compte Bavard.</p>
+  <input id="fEmail" type="email" placeholder="E-mail" autocomplete="email" required>
+  <input id="fPass" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
+  <button id="authBtn">Se connecter</button>
+  <div id="err"></div>
+</form>
+
+<div id="status">Chargement…</div>
+<ul id="list"></ul>
+<div id="empty" class="hidden">Aucun message pour l'instant.</div>
+<footer id="foot" class="hidden"><a href="./" target="_blank" rel="noopener">Ouvrir Bavard</a><a href="#" id="logout">Se déconnecter</a></footer>
+
+<script type="module">
+const CONFIG = {
+  SUPABASE_URL: "https://odrwjduetibavxbrjloy.supabase.co",
+  SUPABASE_KEY: "sb_publishable_HKLP18-jSxC8ou7LNyzZzA_i7OInwaU",
+  MAX: 20
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
+
+let me = null, msgs = [], people = {}, convs = {};
+
+// ---------- Son et alertes ----------
+let audioCtx = null, soundOn = false;
+try { soundOn = localStorage.getItem("bavardMiniSon") === "1"; } catch {}
+function unlock() { try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch {} }
+addEventListener("pointerdown", unlock, { passive: true });
+addEventListener("keydown", unlock);
+function ding() {
+  if (!soundOn || !audioCtx || audioCtx.state !== "running") return;
+  const t = audioCtx.currentTime;
+  [[880, 0], [1320, 0.12]].forEach(([f, d]) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.3, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
+    o.connect(g).connect(audioCtx.destination); o.start(t + d); o.stop(t + d + 0.4);
+  });
+}
+function paintSound() {
+  const b = $("#btnSound");
+  b.textContent = soundOn ? "🔔 Son activé" : "🔕 Son coupé";
+  b.classList.toggle("on", soundOn);
+}
+$("#btnSound").onclick = async () => {
+  unlock();
+  soundOn = !soundOn;
+  try { localStorage.setItem("bavardMiniSon", soundOn ? "1" : "0"); } catch {}
+  paintSound();
+  if (soundOn) { ding(); try { if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission(); } catch {} }
+};
+
+// ---------- Affichage ----------
+function ago(iso) {
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "hier";
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+function convName(id) {
+  const c = convs[id]; if (!c) return "Discussion";
+  if (c.is_group) return c.name || "Groupe";
+  const other = c.members.find(u => u !== me.id);
+  return people[other]?.display_name || "Discussion";
+}
+function preview(m) {
+  if (m.kind === "image") return "📷 Photo" + (m.body ? " · " + m.body : "");
+  if (m.kind === "audio") return "🎤 Message vocal";
+  return m.body || "";
+}
+function render(freshId) {
+  $("#status").classList.add("hidden");
+  $("#empty").classList.toggle("hidden", msgs.length > 0);
+  $("#list").innerHTML = msgs.map(m => {
+    const title = convName(m.conversation_id), group = convs[m.conversation_id]?.is_group;
+    const who = m.sender_id === me.id ? "Toi" : (people[m.sender_id]?.display_name || "");
+    const showWho = group || m.sender_id === me.id;
+    return `<li data-conv="${esc(m.conversation_id)}" class="${m.id === freshId ? "fresh" : ""}">
+      <div class="av">${esc(title.trim().charAt(0).toUpperCase() || "?")}</div>
+      <div class="tx"><div class="top"><b>${esc(title)}</b><time>${esc(ago(m.created_at))}</time></div>
+      <div class="msg">${showWho ? `<i>${esc(who)} :</i> ` : ""}${esc(preview(m))}</div></div></li>`;
+  }).join("");
+  if (freshId) setTimeout(() => document.querySelector("li.fresh")?.classList.remove("fresh"), 4000);
+}
+$("#list").addEventListener("click", e => {
+  const li = e.target.closest("li"); if (!li) return;
+  window.open("./?conv=" + encodeURIComponent(li.dataset.conv), "_blank", "noopener");
+});
+
+// ---------- Données ----------
+async function loadMembers() {
+  const [{ data: cs }, { data: mem }] = await Promise.all([
+    sb.from("conversations").select("id,is_group,name"),
+    sb.from("conversation_members").select("conversation_id,user_id,profiles(id,display_name)")
+  ]);
+  convs = {};
+  (cs || []).forEach(c => convs[c.id] = { ...c, members: [] });
+  (mem || []).forEach(m => {
+    convs[m.conversation_id]?.members.push(m.user_id);
+    if (m.profiles) people[m.user_id] = m.profiles;
+  });
+}
+async function loadMessages() {
+  const { data, error } = await sb.from("messages").select("id,conversation_id,sender_id,kind,body,created_at")
+    .order("created_at", { ascending: false }).limit(CONFIG.MAX);
+  if (error) throw error;
+  msgs = data;
+}
+let unseen = 0;
+function alertNew(m) {
+  ding();
+  if (document.hidden) {
+    unseen++; document.title = `(${unseen}) Bavard Mini`;
+    try {
+      if ("Notification" in window && Notification.permission === "granted")
+        new Notification(convName(m.conversation_id), { body: (convs[m.conversation_id]?.is_group ? (people[m.sender_id]?.display_name || "") + " : " : "") + preview(m), icon: "icon-512.png", tag: m.conversation_id });
+    } catch {}
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { unseen = 0; document.title = "Bavard Mini"; } });
+
+async function onInsert(m) {
+  if (!convs[m.conversation_id] || !people[m.sender_id]) await loadMembers();
+  if (!convs[m.conversation_id]) return;
+  msgs = [m, ...msgs.filter(x => x.id !== m.id)].slice(0, CONFIG.MAX);
+  render(m.id);
+  if (m.sender_id !== me.id) alertNew(m);
+}
+
+let channel = null;
+async function start(user) {
+  me = user;
+  $("#auth").classList.add("hidden");
+  $("#status").classList.remove("hidden"); $("#status").textContent = "Chargement…";
+  $("#btnSound").classList.remove("hidden"); $("#foot").classList.remove("hidden");
+  paintSound();
+  try { await loadMembers(); await loadMessages(); render(); }
+  catch (e) { $("#status").textContent = "Erreur : " + (e.message || e); return; }
+  channel = sb.channel("mini")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, p => onInsert(p.new))
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "conversation_members" }, () => loadMembers())
+    .subscribe();
+  setInterval(() => msgs.length && render(), 60000); // met à jour les heures
+}
+function showLogin() {
+  $("#status").classList.add("hidden"); $("#auth").classList.remove("hidden");
+  $("#btnSound").classList.add("hidden"); $("#foot").classList.add("hidden");
+  $("#list").innerHTML = ""; $("#empty").classList.add("hidden");
+}
+$("#auth").onsubmit = async e => {
+  e.preventDefault(); $("#err").textContent = ""; $("#authBtn").disabled = true;
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email: $("#fEmail").value.trim(), password: $("#fPass").value });
+    if (error) throw error;
+    $("#fPass").value = "";
+    start(data.user);
+  } catch (err) {
+    $("#err").textContent = /Invalid login/i.test(err.message) ? "E-mail ou mot de passe incorrect" : err.message;
+  } finally { $("#authBtn").disabled = false; }
+};
+$("#logout").onclick = async e => {
+  e.preventDefault();
+  if (channel) sb.removeChannel(channel);
+  await sb.auth.signOut(); showLogin();
+};
+
+const { data } = await sb.auth.getSession();
+data.session ? start(data.session.user) : showLogin();
+</script>
+</body>
+</html>
