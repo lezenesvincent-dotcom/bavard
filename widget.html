@@ -85,6 +85,7 @@ addEventListener("pointerdown", () => { try { if ("Notification" in window && No
 function unlock() { try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch {} }
 addEventListener("pointerdown", unlock, { passive: true });
 addEventListener("keydown", unlock);
+unlock(); // dans l'appli Mac, le son marche sans clic
 function ding() {
   if (!soundOn || !audioCtx || audioCtx.state !== "running") return;
   const t = audioCtx.currentTime;
